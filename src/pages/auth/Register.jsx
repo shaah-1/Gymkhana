@@ -2,8 +2,9 @@ import { useEffect, useRef, useState } from "react";
 import { Eye, EyeOff } from "lucide-react";
 import { Link, useNavigate } from "react-router-dom";
 import { useSelector } from "react-redux";
-import { registerUser } from "../../services/authService";
+import { getUserByEmail, registerUser } from "../../services/authService";
 import { publicAssetUrl } from "../../utils/publicAssetUrl";
+
 export default function Register() {
   const navigate = useNavigate();
 
@@ -56,17 +57,29 @@ export default function Register() {
     setLoading(true);
 
     try {
-      const result = await registerUser({ name, email, password });
-      navigate(result.session ? "/" : "/login", {
+      const existing = await getUserByEmail(email);
+      if (existing.length > 0) {
+        return setError("An account with this email already exists.");
+      }
+
+      await registerUser({
+        name,
+        email,
+        password,
+        role: "customer",
+        blocked: false,
+      });
+
+      navigate("/login", {
         state: {
-          message: result.session
-            ? "Account created successfully."
-            : "Account created. Check your email to confirm your account, then sign in.",
+          message: "Account created successfully! Please sign in.",
           registeredEmail: email,
         },
       });
-    } catch (err) {
-      setError(err.message || "Registration failed. Please try again.");
+    } catch {
+      setError(
+        "Registration failed. Please check whether JSON server is running on port 3000."
+      );
     } finally {
       setLoading(false);
     }

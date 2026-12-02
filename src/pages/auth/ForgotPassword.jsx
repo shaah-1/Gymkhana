@@ -1,26 +1,13 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import { sendPasswordReset } from "../../services/authService";
 
 export default function ForgotPassword() {
   const [email, setEmail] = useState("");
   const [message, setMessage] = useState("");
-  const [error, setError] = useState("");
-  const [loading, setLoading] = useState(false);
 
-  const handleSubmit = async (e) => {
+  const handleSubmit = (e) => {
     e.preventDefault();
-    setError("");
-    setMessage("");
-    setLoading(true);
-    try {
-      await sendPasswordReset(email);
-      setMessage("If an account exists for that email, a password reset link has been sent.");
-    } catch (err) {
-      setError(err.message || "Could not send the password reset email.");
-    } finally {
-      setLoading(false);
-    }
+    setMessage("Password reset functionality will be connected soon.");
   };
 
   return (
@@ -41,8 +28,7 @@ export default function ForgotPassword() {
         />
 
         {message && <p role="status">{message}</p>}
-        {error && <p role="alert">{error}</p>}
-        <button type="submit" disabled={loading}>{loading ? "Sending..." : "Continue →"}</button>
+        <button type="submit">Continue →</button>
         <Link to="/login">← Back to login</Link>
       </form>
     </main>

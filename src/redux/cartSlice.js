@@ -77,6 +77,7 @@ export const addToCart = createAsyncThunk(
         productId: prodId,
         name: product.name,
         category: product.category || "",
+        size: product.size || "",
         price: Number(product.price),
         image: product.image,
         stock,
@@ -139,6 +140,28 @@ export const decreaseQuantity = createAsyncThunk(
       return updated;
     } catch (err) {
       return rejectWithValue(err.response?.data?.message || err.message || "Failed to decrease quantity");
+    }
+  }
+);
+
+export const setCartItemQuantity = createAsyncThunk(
+  "cart/setCartItemQuantity",
+  async ({ id, quantity }, { getState, rejectWithValue }) => {
+    try {
+      const state = getState();
+      const target = state.cart.items.find(
+        (i) => String(i.id) === String(id) || String(i.productId) === String(id)
+      );
+
+      if (!target) return rejectWithValue("Item not found in cart");
+      const stock = Number(target.stock ?? 0);
+      const parsedQty = Math.max(1, Number(quantity) || 1);
+      const nextQty = stock > 0 ? Math.min(stock, parsedQty) : parsedQty;
+
+      const updated = await updateCartItem(target.id, { quantity: nextQty });
+      return updated;
+    } catch (err) {
+      return rejectWithValue(err.response?.data?.message || err.message || "Failed to update quantity");
     }
   }
 );
@@ -240,6 +263,16 @@ const cartSlice = createSlice({
           if (index !== -1) {
             state.items[index] = action.payload;
           }
+        }
+      })
+
+      .addCase(setCartItemQuantity.fulfilled, (state, action) => {
+        if (!action.payload) return;
+        const index = state.items.findIndex(
+          (item) => String(item.id) === String(action.payload.id)
+        );
+        if (index !== -1) {
+          state.items[index] = action.payload;
         }
       })
 

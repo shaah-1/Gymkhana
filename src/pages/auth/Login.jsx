@@ -4,11 +4,13 @@ import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useDispatch, useSelector } from "react-redux";
 
 import { loginUser } from "../../services/authService";
-import { loginSuccess } from "../../redux/authSlice";
+import { loginSuccess, logout } from "../../redux/authSlice";
 import { adminLogin, adminLogout } from "../../admin/store/slices/adminAuthSlice";
+import { verifyAdminCredentials } from "../../admin/utils/adminCredentials";
 import { fetchCart } from "../../redux/cartSlice";
 import { fetchWishlist } from "../../redux/wishlistSlice";
 import { publicAssetUrl } from "../../utils/publicAssetUrl";
+
 export default function Login() {
   const navigate = useNavigate();
   const location = useLocation();
@@ -37,8 +39,13 @@ export default function Login() {
     e.preventDefault();
     setError("");
 
-    const trimmedEmail = email.trim().toLowerCase();
+    let trimmedEmail = email.trim().toLowerCase();
     const trimmedPassword = password.trim();
+
+    // Allow typing "admin" directly as a convenience alias
+    if (trimmedEmail === "admin") {
+      trimmedEmail = "admin@gmail.com";
+    }
 
     if (!trimmedEmail) {
       return setError("Please enter your email address.");
@@ -56,34 +63,76 @@ export default function Login() {
     setLoading(true);
 
     try {
-      const user = await loginUser(trimmedEmail, trimmedPassword);
+      let user = null;
+      let fetchError = null;
 
-      if (user.blocked) {
-        return setError("Your account has been suspended. Please contact support.");
+      try {
+        user = await loginUser(trimmedEmail, trimmedPassword);
+      } catch (err) {
+        fetchError = err;
       }
 
-      const isUserAdmin = user.role === "admin";
+      // Check admin credentials (either via saved admin hash / default credentials)
+      const isCredentialAdmin = await verifyAdminCredentials(
+        trimmedEmail,
+        trimmedPassword
+      );
+
+      // Synthesize user object if matched via admin credentials
+      if (!user && isCredentialAdmin) {
+        user = {
+          id: "admin-1",
+          name: "Admin",
+          email: trimmedEmail,
+          role: "admin",
+          isAdmin: true,
+        };
+      }
+
+      if (!user) {
+        if (fetchError && !fetchError.response) {
+          return setError(
+            "Cannot connect to the server. Please ensure JSON server is running on port 3000."
+          );
+        }
+        return setError("Invalid email or password.");
+      }
+
+      if (user.blocked) {
+        return setError(
+          "Your account has been suspended. Please contact support."
+        );
+      }
+
+      const isUserAdmin =
+        user.role === "admin" || user.isAdmin === true || isCredentialAdmin;
 
       const safeUser = { ...user };
       delete safeUser.password;
 
-      dispatch(loginSuccess(safeUser));
+      // Admin and customer sessions are strictly separated:
+      // If user has admin rights, log into admin session only and clear customer session.
+      // If regular customer, log into customer session and clear admin session.
       if (isUserAdmin) {
         dispatch(adminLogin({ email: trimmedEmail, ...safeUser }));
+        dispatch(logout());
       } else {
+        dispatch(loginSuccess(safeUser));
         dispatch(adminLogout());
-      }
 
-      if (safeUser.id) {
-        dispatch(fetchCart(safeUser.id));
-        dispatch(fetchWishlist(safeUser.id));
+        if (safeUser.id) {
+          dispatch(fetchCart(safeUser.id));
+          dispatch(fetchWishlist(safeUser.id));
+        }
       }
 
       const dest = location.state?.from;
       let next;
 
       if (isUserAdmin) {
-        // Administrators land in the dashboard unless they requested an admin sub-path.
+        // Administrators MUST always land in the admin dashboard.
+        // If specifically navigating to an admin sub-path (e.g. /admin/orders or /admin/products), restore it.
+        // NEVER route an admin to customer protected routes like /cart or /checkout, which would bounce back to /login.
         if (dest?.pathname?.startsWith("/admin")) {
           next = {
             pathname: dest.pathname,
@@ -117,10 +166,11 @@ export default function Login() {
         },
       });
     } catch (err) {
-      const message = err.message || "";
-      setError(message.includes("Invalid login credentials")
-        ? "Invalid email or password."
-        : message || "Unable to log in. Check your connection and try again.");
+      setError(
+        err.response
+          ? "Unable to log in. Please check your credentials and try again."
+          : "Login failed. Check server connection."
+      );
     } finally {
       setLoading(false);
     }

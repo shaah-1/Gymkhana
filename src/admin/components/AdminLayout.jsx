@@ -1,22 +1,13 @@
-
 import { Outlet, NavLink, useNavigate } from "react-router-dom";
 import { useDispatch } from "react-redux";
 import { adminLogout } from "../store/slices/adminAuthSlice";
 import { logout } from "../../redux/authSlice";
-import { signOutUser } from "../../services/authService";
 
 function AdminLayout() {
   const dispatch = useDispatch();
   const navigate = useNavigate();
 
-  const handleLogout = async () => {
-    try {
-      await signOutUser();
-    } catch (error) {
-      console.error("Could not sign out:", error);
-      return;
-    }
-
+  const handleLogout = () => {
     dispatch(adminLogout());
     dispatch(logout());
 

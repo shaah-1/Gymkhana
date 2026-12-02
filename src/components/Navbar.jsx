@@ -4,7 +4,6 @@ import { useDispatch, useSelector } from "react-redux";
 import { Heart, Menu, ShoppingBag, User, X } from "lucide-react";
 import { logout } from "../redux/authSlice";
 import { adminLogout } from "../admin/store/slices/adminAuthSlice";
-import { signOutUser } from "../services/authService";
 
 export default function Navbar() {
   const navigate = useNavigate();
@@ -15,8 +14,20 @@ export default function Navbar() {
   const headerRef = useRef(null);
 
   const authUser = useSelector((s) => s.auth.user);
+  const displayName = (
+    authUser?.name ||
+    authUser?.firstName ||
+    authUser?.email?.split("@")[0] ||
+    "Profile"
+  ).trim();
   const isAuth = useSelector(
-    (s) => Boolean(s.auth.isAuthenticated && s.auth.user)
+    (s) =>
+      Boolean(
+        s.auth.isAuthenticated &&
+          s.auth.user &&
+          s.auth.user.role !== "admin" &&
+          !s.auth.user.isAdmin
+      )
   );
   const cartCount = useSelector((s) => s.cart.items.reduce((t, i) => t + Number(i.quantity || 0), 0));
   const wishlistCount = useSelector((s) => (s.wishlist?.items || []).length);
@@ -96,13 +107,7 @@ export default function Navbar() {
     };
   }, []);
 
-  const handleLogout = async () => {
-    try {
-      await signOutUser();
-    } catch (error) {
-      console.error("Could not sign out:", error);
-      return;
-    }
+  const handleLogout = () => {
     dispatch(logout());
     dispatch(adminLogout());
     navigate("/", { state: { message: "See you soon." }, replace: true });
@@ -204,21 +209,14 @@ export default function Navbar() {
               <button
                 type="button"
                 className="profile-icon"
-                aria-label="Open profile menu"
+                aria-label={`Open profile menu for ${displayName}`}
                 aria-expanded={showProfile}
                 aria-controls="profile-dropdown"
                 onClick={() => setShowProfile((o) => !o)}
               >
-                {authUser?.photo ? (
-                  <img
-                    src={authUser.photo}
-                    alt={authUser.name || "Profile"}
-                    className="navbar-avatar-img"
-                  />
-                ) : (
-                  <User size={18} strokeWidth={1.7} aria-hidden="true" />
-                )}
-                <span className="navbar-mobile-label">Profile</span>
+                <User size={16} strokeWidth={1.7} aria-hidden="true" />
+                <span className="navbar-profile-name">{displayName}</span>
+                <span className="navbar-mobile-label">{displayName}</span>
               </button>
 
               {showProfile && (
@@ -232,7 +230,6 @@ export default function Navbar() {
                   <p className="profile-title">My Account</p>
                   <Link to="/profile">Profile & Settings</Link>
                   <Link to="/orders">My Orders</Link>
-                  {authUser?.role === "admin" && <Link to="/admin">Store Admin</Link>}
                   <button type="button" onClick={handleLogout}>Logout</button>
                 </div>
               )}

@@ -2,8 +2,11 @@ import { useState } from "react";
 import { useDispatch, useSelector } from "react-redux";
 import { Camera, KeyRound, Save, ShieldCheck, UserRound } from "lucide-react";
 import { updateAdminProfile } from "../store/slices/adminAuthSlice";
+import {
+  saveAdminCredentials,
+  verifyAdminPassword,
+} from "../utils/adminCredentials";
 import { saveAdminUser } from "../services/userService";
-import { updatePassword } from "../../services/authService";
 
 function AdminProfile() {
   const dispatch = useDispatch();
@@ -60,21 +63,24 @@ function AdminProfile() {
     setIsSavingProfile(true);
     try {
       const normalizedEmail = profile.email.trim().toLowerCase();
-      const saved = await saveAdminUser({
-        name: profile.name,
-        email: normalizedEmail,
-        phone: profile.phone,
-        photo: profile.photo,
-      });
-      dispatch(updateAdminProfile({ ...saved, email: normalizedEmail }));
-      setProfile((current) => ({ ...current, ...saved, email: normalizedEmail }));
-      setProfileMessage(
-        normalizedEmail !== admin?.email
-          ? "Profile saved. Confirm the email change using the link sent to your new address."
-          : "Profile details saved.",
+      await saveAdminCredentials({ email: normalizedEmail });
+      dispatch(updateAdminProfile({ ...profile, email: normalizedEmail }));
+      setProfile((current) => ({ ...current, email: normalizedEmail }));
+      try {
+        await saveAdminUser({
+          name: profile.name,
+          email: normalizedEmail,
+          phone: profile.phone,
+          photo: profile.photo,
+        });
+      } catch {
+        // Backend offline; credentials are safe in localStorage
+      }
+      setProfileMessage("Profile details saved.");
+    } catch {
+      setProfileError(
+        "Could not save your profile. Check browser storage and try again.",
       );
-    } catch (error) {
-      setProfileError(error.message || "Could not save your profile.");
     } finally {
       setIsSavingProfile(false);
     }
@@ -96,13 +102,34 @@ function AdminProfile() {
 
     setIsSavingPassword(true);
     try {
-      await updatePassword(passwordForm.current, passwordForm.next);
+      if (!(await verifyAdminPassword(passwordForm.current))) {
+        setPasswordError(
+          "Current password is incorrect. Please check and try again.",
+        );
+        return;
+      }
+      const normalizedEmail = profile.email.trim().toLowerCase();
+      await saveAdminCredentials({
+        email: normalizedEmail,
+        password: passwordForm.next,
+      });
+      dispatch(updateAdminProfile({ ...profile, email: normalizedEmail }));
+      try {
+        await saveAdminUser({
+          email: normalizedEmail,
+          password: passwordForm.next,
+        });
+      } catch {
+        // Backend offline; credentials are safe in localStorage
+      }
       setPasswordForm({ current: "", next: "", confirm: "" });
       setProfileMessage("");
-      setPasswordMessage("Password updated successfully.");
+      setPasswordMessage(
+        "Password updated. Use the new password next time you sign in.",
+      );
       setIsChangingPassword(false);
-    } catch (error) {
-      setPasswordError(error.message || "Could not update your password.");
+    } catch {
+      setPasswordError("Could not update your password in this browser.");
     } finally {
       setIsSavingPassword(false);
     }

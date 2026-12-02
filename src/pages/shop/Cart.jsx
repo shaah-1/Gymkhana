@@ -1,16 +1,27 @@
 import { useEffect } from "react";
 import { useDispatch, useSelector } from "react-redux";
 import { Link } from "react-router-dom";
-import { ArrowLeft, ArrowRight } from "lucide-react";
+import { ArrowLeft, ArrowRight, ChevronDown } from "lucide-react";
 
 import {
-  decreaseQuantity,
   fetchCart,
-  increaseQuantity,
   removeFromCart,
+  setCartItemQuantity,
 } from "../../redux/cartSlice";
 import { formatCurrency } from "../../utils/formatters";
 import { publicAssetUrl } from "../../utils/publicAssetUrl";
+
+function CartFooter() {
+  return (
+    <footer className="cart-footer-bar">
+      <p className="cart-footer-brand">Gymkhana</p>
+      <p className="cart-footer-copy">
+        Copyright &copy; {new Date().getFullYear()}. All rights reserved
+      </p>
+    </footer>
+  );
+}
+
 export default function Cart() {
   const dispatch = useDispatch();
   const items = useSelector((s) => s.cart.items);
@@ -26,162 +37,150 @@ export default function Cart() {
     }
   }, [dispatch, isAuthenticated, loaded, loading]);
 
+  let content;
+
   if (loading || !loaded) {
-    return (
-      <main className="cart-page">
+    content = (
+      <div className="cart-container">
         <div className="cart-empty-cart" role="status">
           <span className="cart-eyebrow">YOUR SELECTIONS</span>
           <h1 className="cart-empty-title">Loading your shopping bag…</h1>
         </div>
-      </main>
+      </div>
     );
-  }
-
-  if (error && items.length === 0) {
-    return (
-      <main className="cart-page">
+  } else if (error && items.length === 0) {
+    content = (
+      <div className="cart-container">
         <div className="cart-empty-cart">
           <span className="cart-eyebrow">YOUR SELECTIONS</span>
           <h1 className="cart-empty-title">Your shopping bag couldn’t be loaded.</h1>
           <p className="cart-empty-desc" role="alert">{error}</p>
           <button
             type="button"
-            className="cart-btn-primary cart-empty-cta"
+            className="cart-btn-checkout cart-empty-cta"
             onClick={() => dispatch(fetchCart())}
           >
-            Try Again
+            <span>Try Again</span>
+            <ArrowRight size={15} strokeWidth={1.6} />
           </button>
         </div>
-      </main>
+      </div>
     );
-  }
-
-  if (items.length === 0) {
-    return (
-      <main className="cart-page">
+  } else if (items.length === 0) {
+    content = (
+      <div className="cart-container">
         <div className="cart-empty-cart">
           <span className="cart-eyebrow">YOUR SELECTIONS</span>
-          <h1 className="cart-empty-title">Your shopping bag is empty.</h1>
+          <h1 className="cart-empty-title">Your cart is empty.</h1>
           <p className="cart-empty-desc">
             There are currently no items in your bag. Explore our collection of premium sports nutrition, recovery formulas, and gym essentials.
           </p>
-          <Link to="/" className="cart-btn-primary cart-empty-cta">
+          <Link to="/shop" className="cart-btn-checkout cart-empty-cta">
             <span>Explore the Collection</span>
-            <ArrowRight size={15} strokeWidth={2} />
+            <ArrowRight size={15} strokeWidth={1.6} />
           </Link>
         </div>
-      </main>
+      </div>
     );
-  }
-
-  return (
-    <main className="cart-page">
+  } else {
+    content = (
       <div className="cart-container">
-        {/* Editorial Cart Header */}
-        <header className="cart-header">
-          <div>
-            <span className="cart-eyebrow">YOUR SELECTIONS</span>
-            <h1 className="cart-title">
-              Shopping Bag
-              <span className="cart-item-count">
-                ({items.length} {items.length === 1 ? "product" : "products"})
-              </span>
-            </h1>
-          </div>
-          <div className="cart-shipping-badge">
-            <span className="badge-dot" aria-hidden="true" />
-            <span>Complimentary carbon-neutral delivery included</span>
-          </div>
-        </header>
-
         <div className="cart-layout">
-          {/* Products List Section */}
+          {/* Left Column: Cart */}
           <section className="cart-items-section" aria-label="Selected products">
-            <div className="cart-items-table-header" aria-hidden="true">
-              <span className="th-product">Item</span>
-              <span className="th-qty">Quantity</span>
-              <span className="th-total">Total</span>
-            </div>
+            <h1 className="cart-column-title">Cart</h1>
 
             <div className="cart-items-list">
               {items.map((item) => {
-                const stock = Number(item.stock ?? 0);
-                const lineTotal = Number(item.price) * item.quantity;
+                const stock = Math.max(0, Number(item.stock ?? 0));
+                const maxQty = Math.max(
+                  Number(item.quantity) || 1,
+                  stock > 0 ? Math.min(stock, 20) : 10,
+                );
+
                 return (
                   <article className="cart-row" key={item.id}>
-                    {/* Floating Product Image */}
-                    <Link to={`/products/${item.productId || item.id}`} className="cart-item-image-wrap" tabIndex={-1}>
-                      <img src={publicAssetUrl(item.image)} alt={item.name} className="cart-item-image" loading="lazy" />
+                    <Link
+                      to={`/products/${item.productId || item.id}`}
+                      className="cart-item-image-wrap"
+                      tabIndex={-1}
+                    >
+                      <img
+                        src={publicAssetUrl(item.image)}
+                        alt={item.name}
+                        className="cart-item-image"
+                        loading="lazy"
+                      />
                     </Link>
 
-                    {/* Product Details */}
                     <div className="cart-item-details">
-                      <span className="cart-item-category">{item.category}</span>
                       <h2 className="cart-item-name">
-                        <Link to={`/products/${item.productId || item.id}`}>{item.name}</Link>
+                        <Link to={`/products/${item.productId || item.id}`}>
+                          {item.name}
+                        </Link>
                       </h2>
-                      <span className="cart-item-unit-price">{formatCurrency(item.price)} each</span>
+                      <p className="cart-item-unit-price">
+                        {formatCurrency(item.price)}
+                      </p>
+
+                      <div className="cart-item-meta">
+                        {(item.size || item.category) && (
+                          <div className="cart-meta-row">
+                            <span className="cart-meta-label">
+                              {item.size ? "Size:" : "Category:"}
+                            </span>
+                            <span className="cart-meta-value">
+                              {item.size || item.category}
+                            </span>
+                          </div>
+                        )}
+
+                        <div className="cart-meta-row">
+                          <label
+                            className="cart-meta-label"
+                            htmlFor={`cart-qty-${item.id}`}
+                          >
+                            Quantity:
+                          </label>
+                          <div className="cart-qty-select-wrap">
+                            <select
+                              id={`cart-qty-${item.id}`}
+                              className="cart-qty-select"
+                              value={item.quantity}
+                              onChange={(e) =>
+                                dispatch(
+                                  setCartItemQuantity({
+                                    id: item.id,
+                                    quantity: Number(e.target.value),
+                                  }),
+                                )
+                              }
+                              aria-label={`Quantity for ${item.name}`}
+                            >
+                              {Array.from({ length: maxQty }, (_, idx) => idx + 1).map(
+                                (num) => (
+                                  <option key={num} value={num}>
+                                    {num}
+                                  </option>
+                                ),
+                              )}
+                            </select>
+                            <ChevronDown
+                              size={12}
+                              strokeWidth={1.6}
+                              className="cart-qty-chevron"
+                              aria-hidden="true"
+                            />
+                          </div>
+                        </div>
+                      </div>
 
                       {stock > 0 && stock <= 3 && (
-                        <span className="cart-low-stock">Only {stock} remaining in stock</span>
+                        <span className="cart-low-stock">
+                          Only {stock} left in stock
+                        </span>
                       )}
 
-                      {/* Mobile Stepper & Actions */}
-                      <div className="cart-row-actions-mobile">
-                        <div className="cart-stepper" role="group" aria-label={`Quantity for ${item.name}`}>
-                          <button
-                            type="button"
-                            className="cart-stepper-btn"
-                            aria-label={`Decrease ${item.name} quantity`}
-                            onClick={() => dispatch(decreaseQuantity(item.id))}
-                            disabled={item.quantity <= 1}
-                          >
-                            −
-                          </button>
-                          <span className="cart-stepper-value">{item.quantity}</span>
-                          <button
-                            type="button"
-                            className="cart-stepper-btn"
-                            aria-label={`Increase ${item.name} quantity`}
-                            onClick={() => dispatch(increaseQuantity(item.id))}
-                            disabled={stock <= 0 || item.quantity >= stock}
-                          >
-                            +
-                          </button>
-                        </div>
-                        <button
-                          type="button"
-                          className="cart-remove-link"
-                          onClick={() => dispatch(removeFromCart(item.id))}
-                        >
-                          Remove
-                        </button>
-                      </div>
-                    </div>
-
-                    {/* Desktop Stepper */}
-                    <div className="cart-row-qty-col">
-                      <div className="cart-stepper" role="group" aria-label={`Quantity for ${item.name}`}>
-                        <button
-                          type="button"
-                          className="cart-stepper-btn"
-                          aria-label={`Decrease ${item.name} quantity`}
-                          onClick={() => dispatch(decreaseQuantity(item.id))}
-                          disabled={item.quantity <= 1}
-                        >
-                          −
-                        </button>
-                        <span className="cart-stepper-value">{item.quantity}</span>
-                        <button
-                          type="button"
-                          className="cart-stepper-btn"
-                          aria-label={`Increase ${item.name} quantity`}
-                          onClick={() => dispatch(increaseQuantity(item.id))}
-                          disabled={stock <= 0 || item.quantity >= stock}
-                        >
-                          +
-                        </button>
-                      </div>
                       <button
                         type="button"
                         className="cart-remove-link"
@@ -190,84 +189,57 @@ export default function Cart() {
                         Remove
                       </button>
                     </div>
-
-                    {/* Line Total */}
-                    <div className="cart-row-total-col">
-                      <span className="cart-line-total">{formatCurrency(lineTotal)}</span>
-                    </div>
                   </article>
                 );
               })}
             </div>
 
             <div className="cart-footer-nav">
-              <Link to="/" className="cart-back-link">
-                <ArrowLeft size={14} strokeWidth={2} />
+              <Link to="/shop" className="cart-back-link">
+                <ArrowLeft size={13} strokeWidth={1.7} />
                 <span>Continue Shopping</span>
               </Link>
             </div>
           </section>
 
-          {/* Right Column: Order Summary Ledger */}
-          <aside className="cart-summary-section">
-            <div className="cart-summary-card">
-              <h2 className="cart-summary-heading">Order Summary</h2>
+          {/* Right Column: Payment */}
+          <aside className="cart-summary-section" aria-label="Payment summary">
+            <h2 className="cart-column-title">Payment</h2>
 
+            <div className="cart-summary-card">
               <dl className="cart-ledger">
                 <div className="cart-ledger-row">
-                  <dt>Subtotal</dt>
+                  <dt>Subtotal:</dt>
                   <dd>{formatCurrency(subtotal)}</dd>
                 </div>
                 <div className="cart-ledger-row">
-                  <dt>Delivery</dt>
-                  <dd className="cart-shipping-highlight">Complimentary</dd>
-                </div>
-                <div className="cart-ledger-row">
-                  <dt>Taxes & GST</dt>
-                  <dd>Calculated at checkout</dd>
+                  <dt>Shipping:</dt>
+                  <dd>Free</dd>
                 </div>
 
                 <div className="cart-ledger-divider" />
 
                 <div className="cart-ledger-row cart-ledger-total">
-                  <dt>Estimated Total</dt>
+                  <dt>Total:</dt>
                   <dd className="cart-total-amount">{formatCurrency(subtotal)}</dd>
                 </div>
               </dl>
 
-              <Link to="/checkout" className="cart-btn-primary">
-                <span>Proceed to Checkout</span>
-                <ArrowRight size={15} strokeWidth={2} />
+              <Link to="/checkout" className="cart-btn-checkout">
+                <span>Checkout</span>
+                <ArrowRight size={15} strokeWidth={1.5} aria-hidden="true" />
               </Link>
-
-              {/* Brand Guarantees */}
-              <div className="cart-pledge">
-                <div className="cart-pledge-item">
-                  <span className="pledge-icon" aria-hidden="true">✓</span>
-                  <div>
-                    <strong>Pure Lab-Tested Formulations</strong>
-                    <p>100% genuine ingredients without hidden fillers or banned substances.</p>
-                  </div>
-                </div>
-                <div className="cart-pledge-item">
-                  <span className="pledge-icon" aria-hidden="true">✓</span>
-                  <div>
-                    <strong>Complimentary Express Delivery</strong>
-                    <p>Dispatched within 24 hours in discreet, climate-conscious packaging.</p>
-                  </div>
-                </div>
-                <div className="cart-pledge-item">
-                  <span className="pledge-icon" aria-hidden="true">✓</span>
-                  <div>
-                    <strong>Hassle-Free Returns</strong>
-                    <p>30-day satisfaction guarantee on every single purchase.</p>
-                  </div>
-                </div>
-              </div>
             </div>
           </aside>
         </div>
       </div>
+    );
+  }
+
+  return (
+    <main className="cart-page">
+      {content}
+      <CartFooter />
     </main>
   );
 }
